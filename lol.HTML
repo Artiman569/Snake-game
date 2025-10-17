@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cute Snake — Polished Single-File Game</title>
+  <style>
+    :root{
+      --ui-radius:24px;
+      --ui-padding:14px;
+      --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+      --panel-blur: 8px;
+      --shadow: 0 6px 18px rgba(8,10,20,0.18);
+      --accent-green: linear-gradient(135deg,#37d66b,#0fb37a);
+      --accent-pink: linear-gradient(135deg,#ff7ab6,#ff5f8a);
+      --accent-purple: linear-gradient(135deg,#9b7aff,#6b5bff);
+      --accent-yellow: linear-gradient(135deg,#ffd66b,#ffb84d);
+      --accent-blue: linear-gradient(135deg,#66d1ff,#4b9bff);
+      --white: #ffffff;
+      --muted: rgba(255,255,255,0.85);
+    }
+    /* Basic layout */
+    html,body{height:100%;margin:0;font-family:var(--font);background:linear-gradient(180deg,#0f1724 0%, #08111a 100%);color:#fff;}
+    .app{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box}
+
+    /* Decorative cute background */
+    .stage-bg{
+      position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+      background-image: radial-gradient(circle at 10% 10%, rgba(255,255,255,0.03), transparent 6%),
+                        radial-gradient(circle at 90% 90%, rgba(255,255,255,0.02), transparent 10%),
+                        linear-gradient(180deg, rgba(6,10,18,0.7), rgba(12,16,24,0.9));
+      backdrop-filter: blur(6px);
+    }
+    /* floating bubbles */
+    .bubble{position:absolute;border-radius:50%;opacity:0.14;mix-blend-mode:screen}
+    .bubble.b1{width:420px;height:420px;left:-80px;top:-120px;background:radial-gradient(circle,#60e6a8,#0fb37a)}
+    .bubble.b2{width:300px;height:300px;right:-70px;bottom:-120px;background:radial-gradient(circle,#9be1ff,#4b9bff);opacity:0.12}
+    .bubble.b3{width:220px;height:220px;left:30%;top:60%;background:radial-gradient(circle,#ffacd6,#ff5f8a);opacity:0.08}
+
+    /* Main card */
+    .card{position:relative;z-index:2;width:100%;max-width:1100px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:20px;padding:22px;box-shadow:var(--shadow);display:grid;grid-template-columns:420px 1fr;gap:20px;align-items:start}
+
+    /* Left column: Lobby & controls */
+    .panel{background:rgba(255,255,255,0.03);border-radius:16px;padding:18px;backdrop-filter: blur(var(--panel-blur));}
+    .title{font-weight:700;font-size:18px;margin:0 0 8px 0;display:flex;align-items:center;gap:10px}
+    .subtitle{font-size:13px;opacity:0.9;margin:0 0 14px 0}
+
+    .lobby-buttons{display:flex;flex-direction:column;gap:12px}
+    .btn-pill{appearance:none;border:0;padding:12px 16px;border-radius:999px;font-weight:700;color:var(--white);text-align:center;cursor:pointer;display:flex;align-items:center;gap:10px;justify-content:center;box-shadow:0 6px 18px rgba(2,6,10,0.28);transform:translateZ(0)}
+    .btn-green{background:var(--accent-green)}
+    .btn-pink{background:var(--accent-pink)}
+    .btn-purple{background:var(--accent-purple)}
+    .btn-yellow{background:var(--accent-yellow)}
+    .btn-blue{background:var(--accent-blue)}
+    .btn-pill svg{width:18px;height:18px;filter:drop-shadow(0 6px 12px rgba(2,6,10,0.12))}
+
+    /* right column: Game area */
+    .game-area{display:flex;flex-direction:column;gap:12px}
+    .canvas-wrap{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+    canvas#gameCanvas{background:transparent;border-radius:8px;display:block}
+    .hud{display:flex;gap:8px;align-items:center}
+
+    /* Chips */
+    .chip{position:relative;margin:0;padding:10px 12px;border-radius:999px;font-weight:700;background:rgba(10,12,18,0.5);display:inline-flex;align-items:center;gap:8px;box-shadow:var(--shadow);cursor:pointer}
+    .chips{position:absolute;right:18px;top:18px;display:flex;flex-direction:column;gap:10px}
+
+    /* small toggles */
+    .toggle{display:inline-flex;align-items:center;gap:8px}
+    .switch{width:44px;height:26px;background:rgba(255,255,255,0.12);border-radius:999px;position:relative;padding:3px;cursor:pointer}
+    .knob{width:20px;height:20px;border-radius:50%;background:white;position:absolute;left:4px;top:3px;transition:all .18s}
+    .switch.on{background:linear-gradient(90deg,#6bffb1,#12b886)}
+    .switch.on .knob{left:20px}
+
+    /* Modals */
+    .modal{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;z-index:40}
+    .modal .backdrop{position:absolute;inset:0;background:rgba(2,6,12,0.6);backdrop-filter: blur(6px)}
+    .modal .sheet{position:relative;z-index:2;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));padding:18px;border-radius:16px;width:min(720px,96%);box-shadow:var(--shadow)}
+    .list{display:flex;flex-direction:column;gap:10px}
+    .setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.02)}
+    input[type=range]{width:220px}
+    input[type=color]{width:48px;height:36px;border-radius:8px;border:0;padding:0}
+
+    /* score & info */
+    .info-row{display:flex;gap:12px;align-items:center}
+    .pill-info{background:rgba(255,255,255,0.04);padding:8px 12px;border-radius:999px;font-weight:700}
+
+    /* achievements */
+    .ach-list{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    .ach-item{padding:10px;border-radius:10px;background:linear-gradient(180deg,rgba(255,255,255,0.01),rgba(255,255,255,0.02));display:flex;gap:8px;align-items:center}
+
+    /* responsive */
+    @media (max-width:900px){.card{grid-template-columns:1fr;}.bubble{display:none}.chips{position:static;display:flex;flex-wrap:wrap;gap:8px}}
+
+    footer{font-size:12px;color:rgba(255,255,255,0.6);text-align:center;margin-top:10px}
+  </style>
+</head>
+<body>
+  <div class="stage-bg" aria-hidden="true">
+    <div class="bubble b1"></div>
+    <div class="bubble b2"></div>
+    <div class="bubble b3"></div>
+  </div>
+
+  <div class="app">
+    <div class="card" role="application" aria-label="Cute Snake Game">
+      <div class="panel">
+        <div class="title">🟢 Cute Snake — polished</div>
+        <div class="subtitle">Made by a developer with 20 years of experience (code style: clear, performant, and player-friendly)</div>
+
+        <div class="lobby-buttons">
+          <button class="btn-pill btn-green" id="startBtn">▶️ Start Game</button>
+          <button class="btn-pill btn-blue" id="openSettings">⚙️ Settings</button>
+          <button class="btn-pill btn-pink" id="openAchievements">🏆 Achievements</button>
+        </div>
+
+        <hr style="margin:14px 0;border:0;height:1px;background:linear-gradient(90deg,rgba(255,255,255,0.02),rgba(255,255,255,0.03));">
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <div class="pill-info">Score: <span id="scoreDisplay">0</span></div>
+          <div class="pill-info">High: <span id="highDisplay">0</span></div>
+          <div class="pill-info">Speed: <span id="speedDisplay">Normal</span></div>
+        </div>
+
+        <div style="margin-top:12px;font-size:13px;opacity:0.9">Controls: Arrow keys / WASD. Space to pause. Click chips for quick actions.</div>
+      </div>
+
+      <div class="game-area">
+        <div class="canvas-wrap panel" style="position:relative;">
+          <div class="chips" aria-hidden="false">
+            <div class="chip" id="pauseChip" title="Pause / Resume">⏸️ Pause</div>
+            <div class="chip" id="scoresChip" title="High Scores">🏆 High Scores</div>
+            <div class="chip" id="settingsChip" title="In-Game Settings">⚙️ Settings</div>
+          </div>
+
+          <div style="width:100%;display:flex;align-items:center;justify-content:space-between;padding-bottom:12px">
+            <div class="info-row">
+              <div style="font-weight:800;font-size:16px">Snake</div>
+              <div style="opacity:0.9;margin-left:8px">Cute mode</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <div class="pill-info">Length: <span id="lenDisplay">3</span></div>
+              <div class="pill-info">FPS: <span id="fpsDisplay">0</span></div>
+            </div>
+          </div>
+
+          <canvas id="gameCanvas" width="680" height="480" aria-label="Game canvas"></canvas>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;justify-content:space-between">
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn-pill btn-yellow" id="restartBtn">🔁 Restart</button>
+            <button class="btn-pill btn-purple" id="fullscreenBtn">⛶ Fullscreen</button>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <div style="font-size:13px;opacity:0.9">Made with ❤ — polished gameplay</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <footer>Tip: Use the settings to change background color, speed, and sound — changes apply instantly.</footer>
+
+  <!-- Modals -->
+  <div id="modalRoot"></div>
+
+  <script>
+    /* =========================
+       Core game variables & utilities
+       ========================= */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Logical grid size (keeps snake pixel-perfect and responsive)
+    let tileSize = 20; // pixels per tile (will adapt slightly to fit canvas)
+    let gridW = Math.floor(canvas.width / tileSize);
+    let gridH = Math.floor(canvas.height / tileSize);
+
+    // Game state
+    let snake = [{x:5,y:8},{x:4,y:8},{x:3,y:8}];
+    let dir = {x:1,y:0};
+    let nextDir = null;
+    let food = null;
+    let score = 0;
+    let high = Number(localStorage.getItem('cute-snake-high')||0);
+    let speedSetting = localStorage.getItem('cute-snake-speed') || 'normal'; // slow, normal, fast
+    let speedVal = speedToFPS(speedSetting);
+    let soundOn = (localStorage.getItem('cute-snake-sound') || '1') === '1';
+    let bgColor = localStorage.getItem('cute-snake-bg') || '#0b2436';
+    let running = false;
+    let paused = false;
+    let lastTick = 0;
+    let tickInterval = 1000/speedVal;
+    let trail = []; // for cute tail effect
+    let fpsMeasure = {frames:0,last:performance.now(),value:0};
+
+    // Achievements
+    const achievements = JSON.parse(localStorage.getItem('cute-snake-ach') || '[]');
+
+    // UI refs
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const highDisplay = document.getElementById('highDisplay');
+    const lenDisplay = document.getElementById('lenDisplay');
+    const fpsDisplay = document.getElementById('fpsDisplay');
+    const speedDisplay = document.getElementById('speedDisplay');
+
+    highDisplay.textContent = high;
+    scoreDisplay.textContent = score;
+
+    // sound helper (simple beep)
+    function beep(freq=220,dur=0.06,vol=0.08){
+      if(!soundOn) return;
+      try{
+        const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.type='sine';o.frequency.setValueAtTime(freq, ac.currentTime);
+        g.gain.value = vol;
+        o.connect(g);g.connect(ac.destination);
+        o.start();
+        o.stop(ac.currentTime+dur);
+        setTimeout(()=>ac.close(), (dur+0.05)*1000);
+      }catch(e){ /* silent fail for older browsers */ }
+    }
+
+    /* =========================
+       Helpers
+       ========================= */
+    function speedToFPS(s){ if(s==='slow') return 6; if(s==='fast') return 14; return 9; }
+    function setSpeed(s){ speedSetting=s; speedVal=speedToFPS(s); localStorage.setItem('cute-snake-speed',s); speedDisplay.textContent = s.charAt(0).toUpperCase()+s.slice(1); tickInterval = 1000/speedVal; }
+    function setBgColor(c){ bgColor=c; localStorage.setItem('cute-snake-bg',c); canvas.parentElement.style.background = `linear-gradient(180deg, ${hexToRGBA(c,0.12)}, ${hexToRGBA(c,0.03)})`; }
+    function setSound(on){ soundOn = on; localStorage.setItem('cute-snake-sound', on ? '1' : '0'); }
+    function hexToRGBA(h, a=1){ if(h.startsWith('#')){ const r=parseInt(h.slice(1,3),16), g=parseInt(h.slice(3,5),16), b=parseInt(h.slice(5,7),16); return `rgba(${r},${g},${b},${a})`; } return h; }
+
+    function randPos(){ return {x: Math.floor(Math.random()*gridW), y: Math.floor(Math.random()*gridH)} }
+    function inside(x,y){ return x>=0 && x<gridW && y>=0 && y<gridH }
+    function collidesWithSnake(p){ return snake.some(s=>s.x===p.x && s.y===p.y) }
+
+    /* =========================
+       Game logic
+       ========================= */
+    function placeFood(){
+      let tries=0;
+      do{ food=randPos(); tries++; if(tries>500) break;} while(collidesWithSnake(food));
+    }
+
+    function resetGame(){
+      gridW = Math.floor(canvas.width / tileSize);
+      gridH = Math.floor(canvas.height / tileSize);
+      snake=[{x:Math.floor(gridW/4),y:Math.floor(gridH/2)},{x:Math.floor(gridW/4)-1,y:Math.floor(gridH/2)},{x:Math.floor(gridW/4)-2,y:Math.floor(gridH/2)}];
+      dir={x:1,y:0}; nextDir=null; score=0; trail=[]; running=true; paused=false; placeFood(); updateUI(); lastTick=performance.now(); tickInterval=1000/speedVal; }
+
+    function updateUI(){ scoreDisplay.textContent=score; highDisplay.textContent=high; lenDisplay.textContent=snake.length; }
+
+    function gameTick(){
+      if(!running || paused) return;
+      // apply direction
+      if(nextDir){ if(!(nextDir.x===-dir.x && nextDir.y===-dir.y)) dir = nextDir; nextDir=null; }
+      const head = {x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+      // collisions
+      if(!inside(head.x,head.y) || collidesWithSnake(head)){
+        // game over
+        running=false; beep(120,0.24,0.08);
+        if(score>high){ high=score; localStorage.setItem('cute-snake-high', high); }
+        showModal('gameover');
+        unlockAchievement('First Game');
+        return;
+      }
+      snake.unshift(head);
+      if(head.x===food.x && head.y===food.y){ score+=10; beep(880,0.06,0.08); placeFood(); unlockAchievement('Foodie'); }
+      else snake.pop();
+      // trailing for cute effect
+      trail.push({x:head.x,y:head.y,life:40});
+      trail.forEach(t=>t.life--);
+      trail = trail.filter(t=>t.life>0);
+      updateUI();
+    }
+
+    function unlockAchievement(name){ const found = achievements.includes(name); if(!found){ achievements.push(name); localStorage.setItem('cute-snake-ach', JSON.stringify(achievements)); showToast(`Achievement unlocked: ${name}`); } }
+
+    /* =========================
+       Render
+       ========================= */
+    function draw(){
+      // fps meter
+      fpsMeasure.frames++;
+      const now = performance.now();
+      if(now - fpsMeasure.last >= 1000){ fpsMeasure.value = fpsMeasure.frames; fpsMeasure.frames=0; fpsMeasure.last=now; fpsDisplay.textContent = fpsMeasure.value; }
+
+      // clear
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      // background
+      ctx.fillStyle = hexToRGBA(bgColor, 0.12);
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      // grid soft glow
+      ctx.save(); ctx.globalCompositeOperation='lighter';
+      for(let gx=0;gx<gridW;gx++){
+        for(let gy=0;gy<gridH;gy++){
+          const px = gx*tileSize + tileSize/2; const py = gy*tileSize + tileSize/2;
+          // subtle dots
+          ctx.fillStyle = `rgba(255,255,255,${( (gx+gy)%7===0 ? 0.02 : 0.006)})`;
+          ctx.fillRect(px-0.5, py-0.5,1,1);
+        }
+      }
+      ctx.restore();
+
+      // draw food with a cute shine
+      if(food){
+        drawRoundedRect(food.x*tileSize+2, food.y*tileSize+2, tileSize-4, tileSize-4, 6, '#ff6b8a');
+        ctx.fillStyle='#fff'; ctx.globalAlpha=0.18; ctx.fillRect(food.x*tileSize+tileSize*0.25, food.y*tileSize+tileSize*0.12, tileSize*0.5, tileSize*0.18); ctx.globalAlpha=1;
+      }
+
+      // draw snake body with gradient
+      for(let i=snake.length-1;i>=0;i--){
+        const s = snake[i];
+        const t = i/Math.max(1,snake.length-1);
+        const radius = Math.max(4, tileSize*0.36);
+        const g = ctx.createLinearGradient(s.x*tileSize, s.y*tileSize, (s.x+1)*tileSize, (s.y+1)*tileSize);
+        g.addColorStop(0, `rgba(${Math.floor(40+t*180)},${Math.floor(240-t*120)},${Math.floor(90+t*80)},1)`);
+        g.addColorStop(1, `rgba(${Math.floor(100+t*120)},${Math.floor(220-t*140)},${Math.floor(130+t*80)},1)`);
+        ctx.fillStyle = g;
+        roundCircle(s.x*tileSize + tileSize/2, s.y*tileSize + tileSize/2, radius);
+        if(i===0){ // head shine
+          ctx.fillStyle='rgba(255,255,255,0.12)'; ctx.fillRect(s.x*tileSize+tileSize*0.2, s.y*tileSize+tileSize*0.2, tileSize*0.6, tileSize*0.15);
+        }
+      }
+
+      // cute tail particles from trail
+      trail.forEach((p,idx)=>{
+        ctx.globalAlpha = Math.max(0, p.life/40 * 0.9);
+        roundCircle(p.x*tileSize + tileSize/2, p.y*tileSize + tileSize/2, Math.max(2, tileSize*0.18 * (p.life/40)));
+        ctx.globalAlpha = 1;
+      });
+
+      requestAnimationFrame(draw);
+    }
+    function roundCircle(cx,cy,r){ ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill(); }
+    function drawRoundedRect(x,y,w,h,r,fill){ ctx.fillStyle=fill; ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.fill(); }
+
+    /* =========================
+       Game loop scheduling
+       ========================= */
+    function loop(now){
+      if(!running || paused){ lastTick = now; requestAnimationFrame(loop); return; }
+      if(now - lastTick >= tickInterval){ lastTick = now - ((now-lastTick)%tickInterval); gameTick(); }
+      requestAnimationFrame(loop);
+    }
+
+    /* =========================
+       Input
+       ========================= */
+    window.addEventListener('keydown', e=>{
+      const key = e.key.toLowerCase();
+      if(['arrowup','w'].includes(key) || key==='arrowup' ){ nextDir = {x:0,y:-1}; }
+      if(['arrowdown','s'].includes(key) || key==='arrowdown'){ nextDir = {x:0,y:1}; }
+      if(['arrowleft','a'].includes(key) || key==='arrowleft'){ nextDir = {x:-1,y:0}; }
+      if(['arrowright','d'].includes(key) || key==='arrowright'){ nextDir = {x:1,y:0}; }
+      if(key===' '){ togglePause(); }
+    });
+
+    // chip button bindings
+    document.getElementById('pauseChip').addEventListener('click', togglePause);
+    document.getElementById('scoresChip').addEventListener('click', ()=>showModal('scores'));
+    document.getElementById('settingsChip').addEventListener('click', ()=>showModal('settings'));
+    document.getElementById('startBtn').addEventListener('click', ()=>{ resetGame(); closeModal(); });
+    document.getElementById('openSettings').addEventListener('click', ()=>showModal('settings'));
+    document.getElementById('openAchievements').addEventListener('click', ()=>showModal('achievements'));
+    document.getElementById('restartBtn').addEventListener('click', ()=>{ resetGame(); showToast('Game restarted'); });
+    document.getElementById('fullscreenBtn').addEventListener('click', ()=>{ if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); });
+
+    function togglePause(){ paused = !paused; document.getElementById('pauseChip').textContent = paused ? '▶️ Resume' : '⏸️ Pause'; if(!paused) beep(520,0.04,0.06); }
+
+    /* =========================
+       Modal system (simple)
+       ========================= */
+    const modalRoot = document.getElementById('modalRoot');
+    function closeModal(){ modalRoot.innerHTML=''; }
+    function showModal(kind){
+      closeModal();
+      const div = document.createElement('div'); div.className='modal';
+      div.innerHTML = `
+        <div class="backdrop"></div>
+        <div class="sheet">
+          ${modalContent(kind)}
+        </div>
+      `;
+      modalRoot.appendChild(div);
+      div.querySelector('.backdrop').addEventListener('click', closeModal);
+      // bind dynamic actions
+      bindModalActions(kind);
+    }
+
+    function modalContent(kind){
+      if(kind==='settings'){
+        return `
+          <h3 style="margin:0 0 10px 0">⚙️ Settings</h3>
+          <div class="list">
+            <div class="setting-row">
+              <div>Background color</div>
+              <input type="color" id="bgColorPicker" value="${bgColor}">
+            </div>
+            <div class="setting-row">
+              <div>Speed</div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <select id="speedSelect" style="padding:8px;border-radius:10px;background:rgba(255,255,255,0.03);border:0;color:white;font-weight:700">
+                  <option value="slow">Slow</option>
+                  <option value="normal">Normal</option>
+                  <option value="fast">Fast</option>
+                </select>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>Sound</div>
+              <div class="toggle"><div id="soundSwitch" class="switch ${soundOn? 'on':''}"><div class="knob"></div></div></div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+              <button class="btn-pill btn-blue" id="closeSettings">Close</button>
+            </div>
+          </div>
+        `;
+      }
+      if(kind==='achievements'){
+        const unlocked = achievements.length>0 ? achievements.map(a=>`<div class="ach-item">🎉 <div style="font-weight:700">${a}</div></div>`).join('') : '<div style="opacity:0.8">No achievements yet — play to unlock!</div>';
+        return `
+          <h3 style="margin:0 0 10px 0">🏆 Achievements</h3>
+          <div class="ach-list">${unlocked}</div>
+          <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn-pill btn-green" id="closeAch">Close</button></div>
+        `;
+      }
+      if(kind==='scores'){
+        const top = JSON.parse(localStorage.getItem('cute-snake-scores') || '[]');
+        const list = top.length? top.map((s,i)=>`<div class="setting-row">${i+1}. <strong style="margin-left:10px">${s.score}</strong> <span style="opacity:0.9;margin-left:auto">${new Date(s.when).toLocaleString()}</span></div>`).join('') : '<div style="opacity:0.8">No high scores yet</div>';
+        return `
+          <h3 style="margin:0 0 10px 0">🏅 High Scores</h3>
+          <div class="list">${list}</div>
+          <div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn-pill btn-purple" id="closeScores">Close</button></div>
+        `;
+      }
+      if(kind==='gameover'){
+        // Save score
+        const scores = JSON.parse(localStorage.getItem('cute-snake-scores')||'[]');
+        scores.push({score, when: Date.now()});
+        scores.sort((a,b)=>b.score-a.score);
+        localStorage.setItem('cute-snake-scores', JSON.stringify(scores.slice(0,10)));
+        return `
+          <h3 style="margin:0 0 10px 0">💥 Game Over</h3>
+          <div style="font-weight:800;font-size:18px">Score: ${score}</div>
+          <div style="margin-top:10px;opacity:0.9">High score: ${high}</div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+            <button class="btn-pill btn-green" id="playAgain">Play Again</button>
+            <button class="btn-pill btn-blue" id="toLobby">Lobby</button>
+          </div>
+        `;
+      }
+      return '<div style="padding:20px">Unknown modal</div>';
+    }
+
+    function bindModalActions(kind){
+      if(kind==='settings'){
+        const bgPicker=document.getElementById('bgColorPicker');
+        const speedSelect=document.getElementById('speedSelect');
+        const soundSwitch=document.getElementById('soundSwitch');
+        bgPicker.addEventListener('input', e=> setBgColor(e.target.value));
+        speedSelect.value = speedSetting;
+        speedSelect.addEventListener('change', e=> setSpeed(e.target.value));
+        soundSwitch.addEventListener('click', ()=>{ soundSwitch.classList.toggle('on'); setSound(soundSwitch.classList.contains('on')); });
+        document.getElementById('closeSettings').addEventListener('click', closeModal);
+      }
+      if(kind==='achievements') document.getElementById('closeAch').addEventListener('click', closeModal);
+      if(kind==='scores') document.getElementById('closeScores').addEventListener('click', closeModal);
+      if(kind==='gameover'){
+        document.getElementById('playAgain').addEventListener('click', ()=>{ resetGame(); closeModal(); });
+        document.getElementById('toLobby').addEventListener('click', ()=>{ closeModal(); });
+      }
+    }
+
+    /* =========================
+       Toasts & fireworks
+       ========================= */
+    function showToast(text, timeout=2200){
+      const t = document.createElement('div'); t.style.position='fixed';t.style.left='50%';t.style.transform='translateX(-50%)';t.style.bottom='40px';t.style.background='rgba(0,0,0,0.5)';t.style.color='white';t.style.padding='10px 14px';t.style.borderRadius='999px';t.style.zIndex=60;t.style.fontWeight=800;t.textContent=text;document.body.appendChild(t);
+      setTimeout(()=>{ t.style.transition='all .3s'; t.style.opacity='0'; t.style.bottom='10px'; setTimeout(()=>t.remove(),300); }, timeout);
+    }
+
+    // simple fireworks on major achievement
+    function createFireworks(){
+      const fw = document.createElement('canvas'); fw.width = window.innerWidth; fw.height = window.innerHeight; fw.style.position='fixed'; fw.style.left=0; fw.style.top=0; fw.style.zIndex=80; document.body.appendChild(fw);
+      const fctx = fw.getContext('2d'); let particles=[]; let cnt=0;
+      function spawn(){
+        const cx = Math.random()*fw.width; const cy = Math.random()*fw.height*0.5; const color = `hsl(${Math.random()*360},80%,60%)`;
+        for(let i=0;i<60;i++){ particles.push({x:cx,y:cy, vx:(Math.random()-0.5)*6, vy:(Math.random()-1.8)*6, life:60+Math.random()*40, col:color}); }
+      }
+      function step(){ fctx.clearRect(0,0,fw.width,fw.height); particles.forEach(p=>{ p.x+=p.vx; p.y+=p.vy; p.vy+=0.08; p.life-=1; fctx.globalAlpha = Math.max(0,p.life/80); fctx.fillStyle=p.col; fctx.beginPath(); fctx.arc(p.x,p.y,Math.max(1, p.life/8),0,Math.PI*2); fctx.fill(); }); particles=particles.filter(p=>p.life>0); cnt++; if(cnt%12===0) spawn(); if(particles.length>0) requestAnimationFrame(step); else fw.remove(); }
+      spawn(); step();
+    }
+
+    /* =========================
+       Achievements extras
+       ========================= */
+    function unlockAchievement(name){
+      if(!achievements.includes(name)){
+        achievements.push(name); localStorage.setItem('cute-snake-ach', JSON.stringify(achievements)); showToast('Achievement: '+name,2500); if(name==='Foodie' || name==='First Game') createFireworks(); }
+    }
+
+    /* =========================
+       Initialize
+       ========================= */
+    // make canvas responsive-ish
+    function adaptCanvas(){
+      // prefer 16:10 area within the parent size
+      const parent = canvas.parentElement;
+      const maxW = Math.min(920, parent.clientWidth - 24);
+      const maxH = Math.min(640, window.innerHeight - 220);
+      canvas.width = Math.max(320, Math.min(maxW, 820));
+      canvas.height = Math.max(240, Math.min(maxH, 520));
+      tileSize = Math.max(14, Math.floor(Math.min(canvas.width/34, canvas.height/24)));
+      gridW = Math.floor(canvas.width / tileSize); gridH = Math.floor(canvas.height / tileSize);
+    }
+    window.addEventListener('resize', ()=>{ adaptCanvas(); });
+    adaptCanvas(); setBgColor(bgColor); setSpeed(speedSetting);
+
+    // update some UI bindings
+    document.getElementById('scoresChip').addEventListener('click', ()=>showModal('scores'));
+
+    // start the render loop
+    requestAnimationFrame(draw);
+    requestAnimationFrame(loop);
+
+    // quick start paused lobby
+    running=false;
+
+    // small helper: show initial modal
+    showModal('settings');
+
+  </script>
+</body>
+</html>
